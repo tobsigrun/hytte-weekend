@@ -1,8 +1,8 @@
 # Ignore all data files
-Astar-islandl/data/
+Astar-island/data/
 
 # Ignore token / secrets
-Astar-islandl/token.txt
+Astar-island/token.txt
 
 # Python stuff (optional but smart)
 __pycache__/
