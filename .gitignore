@@ -3,10 +3,12 @@ Astar-island/data/
 
 # Ignore token / secrets
 Astar-island/token.txt
+.env
 
 # Python stuff (optional but smart)
 __pycache__/
 *.pyc
+venv/
 
 # Mac junk
 .DS_Store
