@@ -1,0 +1,12 @@
+# Ignore all data files
+Astar-islandl/data/
+
+# Ignore token / secrets
+Astar-islandl/token.txt
+
+# Python stuff (optional but smart)
+__pycache__/
+*.pyc
+
+# Mac junk
+.DS_Store
