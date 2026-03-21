@@ -1,0 +1,75 @@
+{
+  "projects": {
+    "endpoint_base": "/project",
+    "description": "Prosjekter. Kan knyttes til kunde og prosjektleder (ansatt).",
+
+    "create": {
+      "method": "POST",
+      "url": "/project",
+      "body": {
+        "name": "Nettsideprosjekt",
+        "number": "P-001",
+        "startDate": "2026-04-01",
+        "endDate": "2026-12-31",
+        "customer": {"id": 100},
+        "projectManager": {"id": 42},
+        "isInternal": false,
+        "displayNameFormat": "STANDARD"
+      },
+      "response": {
+        "value": {"id": 200, "name": "Nettsideprosjekt", "number": "P-001"}
+      },
+      "notes": "number er prosjektnummer (valgfri string). projectManager maa vaere en eksisterende ansatt."
+    },
+
+    "list": {
+      "method": "GET",
+      "url": "/project",
+      "params": {"fields": "id,name,number,startDate,customer,projectManager", "count": 100}
+    },
+
+    "update": {
+      "method": "PUT",
+      "url": "/project/200",
+      "body": {
+        "id": 200,
+        "name": "Nettsideprosjekt 2.0",
+        "number": "P-001",
+        "startDate": "2026-04-01",
+        "endDate": "2027-06-30",
+        "customer": {"id": 100},
+        "projectManager": {"id": 42},
+        "isInternal": false
+      }
+    }
+  },
+
+  "departments": {
+    "endpoint_base": "/department",
+    "description": "Avdelinger. Kan ha avdelingsleder og underhierarkier.",
+
+    "create": {
+      "method": "POST",
+      "url": "/department",
+      "body": {
+        "name": "Salgsavdelingen",
+        "departmentNumber": "100",
+        "departmentManager": {"id": 42}
+      },
+      "response": {
+        "value": {"id": 300, "name": "Salgsavdelingen", "departmentNumber": "100"}
+      }
+    },
+
+    "list": {
+      "method": "GET",
+      "url": "/department",
+      "params": {"fields": "id,name,departmentNumber,departmentManager", "count": 100}
+    },
+
+    "enable_accounting_module": {
+      "description": "For avdelingsregnskap, aktiver modulen via selskapsinformasjon",
+      "note": "Kan kreve PUT /company/{id} med modules-felt, eller separate innstillinger. Sjekk GET /company/settings"
+    }
+  }
+}

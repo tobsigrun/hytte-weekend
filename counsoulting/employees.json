@@ -1,0 +1,154 @@
+{
+  "endpoint_base": "/employee",
+  "description": "Ansatte (employees). En ansatt er en person som jobber i bedriften. Krever minst firstName og lastName.",
+  
+  "operations": {
+    
+    "list_all": {
+      "method": "GET",
+      "url": "/employee",
+      "params": {"fields": "id,firstName,lastName,email,employeeNumber"},
+      "response": {
+        "fullResultSize": 2,
+        "values": [
+          {"id": 10, "firstName": "Ola", "lastName": "Nordmann", "email": "ola@example.com", "employeeNumber": "1"},
+          {"id": 11, "firstName": "Kari", "lastName": "Nordmann", "email": "kari@example.com", "employeeNumber": "2"}
+        ]
+      },
+      "notes": "Bruk fields=* for å se ALLE tilgjengelige felter."
+    },
+
+    "get_by_id": {
+      "method": "GET",
+      "url": "/employee/10",
+      "params": {"fields": "*"},
+      "response": {
+        "value": {
+          "id": 10,
+          "firstName": "Ola",
+          "lastName": "Nordmann",
+          "email": "ola@example.com",
+          "employeeNumber": "1",
+          "phoneNumberMobile": "99887766",
+          "nationalIdentityNumber": "01019012345",
+          "roles": []
+        }
+      }
+    },
+
+    "create_basic": {
+      "method": "POST",
+      "url": "/employee",
+      "body": {
+        "firstName": "Ola",
+        "lastName": "Nordmann",
+        "email": "ola@example.com"
+      },
+      "response": {
+        "value": {
+          "id": 42,
+          "firstName": "Ola",
+          "lastName": "Nordmann",
+          "email": "ola@example.com",
+          "employeeNumber": "1"
+        }
+      },
+      "notes": "employeeNumber settes automatisk hvis ikke angitt. ID i response brukes til videre kall."
+    },
+
+    "create_with_all_fields": {
+      "method": "POST",
+      "url": "/employee",
+      "body": {
+        "firstName": "Kari",
+        "lastName": "Hansen",
+        "email": "kari@bedrift.no",
+        "phoneNumberMobile": "91234567",
+        "employeeNumber": "42",
+        "nationalIdentityNumber": "15086000000",
+        "dateOfBirth": "1990-08-15",
+        "address": {
+          "addressLine1": "Storgata 1",
+          "city": "Oslo",
+          "postalCode": "0182",
+          "country": {"id": 161}
+        }
+      },
+      "notes": "nationalIdentityNumber må være gyldig norsk format."
+    },
+
+    "create_with_role": {
+      "method": "POST",
+      "url": "/employee",
+      "body": {
+        "firstName": "Admin",
+        "lastName": "Person",
+        "email": "admin@firma.no",
+        "roles": [{"name": "ROLE_ACCOUNT_ADMINISTRATOR"}]
+      },
+      "notes": "Prøv å sette rolle direkte i POST. Hvis det feiler, bruk PUT etterpå.",
+      "alternative_role_endpoint": "PUT /employee/{id} med roles i body"
+    },
+
+    "update_employee": {
+      "method": "PUT",
+      "url": "/employee/42",
+      "body": {
+        "id": 42,
+        "firstName": "Kari",
+        "lastName": "Hansen",
+        "email": "ny-epost@bedrift.no",
+        "phoneNumberMobile": "99999999"
+      },
+      "notes": "VIKTIG: Alltid hent eksisterende data med GET først, merge endringer, send hele objektet tilbake."
+    },
+
+    "search_by_name": {
+      "method": "GET",
+      "url": "/employee",
+      "params": {
+        "firstName": "Ola",
+        "lastName": "Nordmann",
+        "fields": "id,firstName,lastName,email"
+      },
+      "notes": "Søk etter ansatt med navn."
+    }
+  },
+
+  "roles": {
+    "ROLE_ACCOUNT_ADMINISTRATOR": "Kontoadministrator — full tilgang til regnskap",
+    "ROLE_ADMINISTRATOR": "Systemadministrator — administrerer brukere og innstillinger",
+    "ROLE_USER": "Standard bruker",
+    "ROLE_READONLY_USER": "Kun lesetilgang",
+    "ROLE_PAYROLL_ADMINISTRATOR": "Lønnansvarlig",
+    "ROLE_HR_ADMINISTRATOR": "HR-ansvarlig"
+  },
+
+  "employment_details": {
+    "description": "Ansettelsesdetaljer — separat ressurs under /employee/employment",
+    "create": {
+      "method": "POST",
+      "url": "/employee/employment",
+      "body": {
+        "employee": {"id": 42},
+        "startDate": "2026-01-01",
+        "endDate": null,
+        "employmentType": {"id": 1},
+        "remunerationType": {"id": 1},
+        "workingHoursScheme": {"id": 1}
+      },
+      "employment_types": {
+        "1": "Ordinær",
+        "2": "Maritim",
+        "3": "Frilans"
+      }
+    }
+  },
+
+  "common_mistakes": [
+    "Mangler firstName eller lastName (422)",
+    "E-post allerede i bruk (422)",
+    "Feil format på nationalIdentityNumber",
+    "Glemmer å sende 'id' i body ved PUT"
+  ]
+}

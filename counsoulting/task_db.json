@@ -1,0 +1,712 @@
+{
+  "tasks": {
+    "task_20260321_130727": {
+      "signature": "you have received an offer letter (see attached pdf) for a new employee. for complete onboarding: create the employee, assign the correct department, set up employment conditions with vacancy percentage and annual salary, and configure standard working hours.",
+      "prompt_example": "Du har mottatt et tilbudsbrev (se vedlagt PDF) for en ny ansatt. Utfor komplett onboarding: opprett den ansatte, tilknytt riktig avdeling, sett opp ansettelsesforhold med stillingsprosent og arslonn, ",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:08:25.358275+00:00",
+          "write_calls": 4,
+          "error_calls": 2,
+          "errors": [
+            "POST /employee/employment: Feltet eksisterer ikke i objektet.",
+            "POST /employee/workingTime: HTTP 405 Method Not Allowed"
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/employment"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/workingTime"
+            }
+          ]
+        },
+        {
+          "ts": "2026-03-21T13:49:38.635566+00:00",
+          "write_calls": 3,
+          "error_calls": 1,
+          "errors": [
+            "POST /employee/employment: Feltet eksisterer ikke i objektet."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/employment"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /employee/employment: Feltet eksisterer ikke i objektet.",
+        "POST /employee/workingTime: HTTP 405 Method Not Allowed"
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:07:27.077582+00:00"
+    },
+    "task_20260321_131032": {
+      "signature": "carry out the complete project cycle for 'digital portal brückentor' (brückentor gmbh, org. no. ORGNUM): AMOUNT) the project has a budget of N nok. AMOUNT) record hours: emma müller (project manager, EMAIL AMOUNThrs and leonie schneider (consultant, EMAIL AMOUNThrs. AMOUNT) record supplier costs from NUM nok von sonnental gmbh (org. no. ORGNUM). AMOUNT) create a customer invoice for the project.",
+      "prompt_example": "Führen Sie den vollständigen Projektzyklus für 'Digitalportal Brückentor' (Brückentor GmbH, Org.-Nr. 952086421) durch: 1) Das Projekt hat ein Budget von 441800 NOK. 2) Erfassen Sie Stunden: Emma Mülle",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:12:26.496780+00:00",
+          "write_calls": 14,
+          "error_calls": 11,
+          "errors": [
+            "POST /employee: Det finnes allerede en bruker med denne e-postadressen.",
+            "PUT /employee/entitlement/:grantEntitlementsByTemplate: HTTP 404 Not Found",
+            "POST /employee: Det finnes allerede en bruker med denne e-postadressen.",
+            "PUT /employee/entitlement/:grantEntitlementsByTemplate: HTTP 404 Not Found",
+            "POST /project: Verdien er ikke av korrekt type for dette feltet."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/customer"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/project"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/timesheet/entry"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/timesheet/entry"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order/orderline"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/invoice"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/invoice/__inv_id__/:send"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/supplier"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/supplierInvoice"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /employee: Det finnes allerede en bruker med denne e-postadressen.",
+        "PUT /employee/entitlement/:grantEntitlementsByTemplate: HTTP 404 Not Found",
+        "POST /project: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /timesheet/entry: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /order: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /order/orderline: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /invoice: Verdien er ikke av korrekt type for dette feltet.",
+        "PUT /invoice/__inv_id__/:send: Wrong data format! Expected number. For input string: \"__inv_id__\""
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:10:32.320006+00:00"
+    },
+    "task_20260321_131355": {
+      "signature": "one of your customers has an overdue invoice. find the overdue invoice and post a reminder fee of AMOUNTnok. debit accounts receivable NUM, credit reminder fees NUM. also create an invoice for the reminder fee to the customer and send it. additionally, register a partial payment of NUM nok on the overdue invoice.",
+      "prompt_example": "One of your customers has an overdue invoice. Find the overdue invoice and post a reminder fee of 70 NOK. Debit accounts receivable (1500), credit reminder fees (3400). Also create an invoice for the ",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:15:40.149402+00:00",
+          "write_calls": 8,
+          "error_calls": 8,
+          "errors": [
+            "GET /invoice: Kan ikke være null.; Kan ikke være null.",
+            "GET /invoice/__overdue_inv_id__: Wrong data format! Expected number. For input string: \"__overdue_inv_id__\"",
+            "POST /ledger/voucher: Kunde mangler.",
+            "POST /order: Verdien er ikke av korrekt type for dette feltet.",
+            "POST /order/orderline: Verdien er ikke av korrekt type for dette feltet."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order/orderline"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/invoice"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/invoice/__reminder_inv_id__/:send"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/invoice/__overdue_inv_id__/:payment"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "GET /invoice: Kan ikke være null.; Kan ikke være null.",
+        "GET /invoice/__overdue_inv_id__: Wrong data format! Expected number. For input string: \"__overdue_inv_id__\"",
+        "POST /ledger/voucher: Kunde mangler.",
+        "POST /order: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /order/orderline: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /invoice: Verdien er ikke av korrekt type for dette feltet.",
+        "PUT /invoice/__reminder_inv_id__/:send: Wrong data format! Expected number. For input string: \"__reminder_inv_id__\"",
+        "PUT /invoice/__overdue_inv_id__/:payment: HTTP 404 Not Found"
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:13:55.288117+00:00"
+    },
+    "task_20260321_131725": {
+      "signature": "we have discovered errors in the general ledger for January and February NUM. go through all vouchers and find the AMOUNT errors: a posting to the wrong account (account NUM used instead of NUM, amount NOK NUM), a duplicate voucher (account NUM, amount NOK NUM), a missing VAT line (account NUM, amount excl. NOK NUM missing VAT on account NUM, and an incorrect amount (account NUM, NOK NUM posted instead of NOK NUM). correct all errors with correct vouchers.",
+      "prompt_example": "Vi har oppdaget feil i hovedboken for januar og februar 2026. Gå gjennom alle bilag og finn de 4 feilene: en postering på feil konto (konto 6340 brukt i stedet for 6390, beløp 2300 kr), et duplisert b",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:19:06.168052+00:00",
+          "write_calls": 6,
+          "error_calls": 3,
+          "errors": [
+            "POST /ledger/voucher: Leverandør mangler.",
+            "POST /ledger/voucher: Leverandør mangler.",
+            "POST /ledger/voucher: Leverandør mangler."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /ledger/voucher: Leverandør mangler."
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:17:25.596959+00:00"
+    },
+    "task_20260321_132024": {
+      "signature": "We have a new employee named Lucía Rodríguez, born on AMOUNT. April NO. Create it as an employee with the email address EMAIL and start date AMOUNT. April NO.",
+      "prompt_example": "Tenemos un nuevo empleado llamado Lucía Rodríguez, nacido el 30. April 1996. Créelo como empleado con el correo lucia.rodriguez@example.org y fecha de inicio 22. April 2026.",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:20:53.581276+00:00",
+          "write_calls": 3,
+          "error_calls": 0,
+          "errors": [],
+          "completed": true,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/employment"
+            }
+          ]
+        },
+        {
+          "ts": "2026-03-21T13:30:24.265509+00:00",
+          "write_calls": 3,
+          "error_calls": 0,
+          "errors": [],
+          "completed": true,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/employment"
+            }
+          ]
+        }
+      ],
+      "best_sequence": [
+        {
+          "method": "POST",
+          "endpoint": "/employee"
+        },
+        {
+          "method": "PUT",
+          "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+        },
+        {
+          "method": "POST",
+          "endpoint": "/employee/employment"
+        }
+      ],
+      "best_write_calls": 3,
+      "known_failures": [],
+      "known_working": [
+        "POST /employee",
+        "PUT /employee/entitlement/:grantEntitlementsByTemplate",
+        "POST /employee/employment"
+      ],
+      "first_seen": "2026-03-21T13:20:24.612655+00:00"
+    },
+    "task_20260321_132246": {
+      "signature": "create the product \"textbook in mathematics\" with product number NUM. the price is NOK NUM excluding VAT, and the VAT rate for books of AMOUNT % must be used.",
+      "prompt_example": "Opprett produktet \"Lærebok i matematikk\" med produktnummer 5696. Prisen er 23250 kr eksklusiv MVA, og MVA-sats for bøker på 0 % skal brukes.",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:23:18.957321+00:00",
+          "write_calls": 2,
+          "error_calls": 2,
+          "errors": [
+            "GET /ledger/vatType: Illegal field in fields filter: percent. percent does not match a field in the model: VatTypeDTO",
+            "POST /product: Verdien er ikke av korrekt type for dette feltet."
+          ],
+          "completed": true,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/product"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/product"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "GET /ledger/vatType: Illegal field in fields filter: percent. percent does not match a field in the model: VatTypeDTO",
+        "POST /product: Verdien er ikke av korrekt type for dette feltet."
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:22:46.708442+00:00"
+    },
+    "task_20260321_132437": {
+      "signature": "You have received an employment contract (see attached PDF). Create the employee in tripletex with all details from the contract: personnel number, date of birth, department, job code, salary, employment percentage and start date.",
+      "prompt_example": "Sie haben einen Arbeitsvertrag erhalten (siehe beigefugte PDF). Erstellen Sie den Mitarbeiter in Tripletex mit allen Details aus dem Vertrag: Personalnummer, Geburtsdatum, Abteilung, Berufsschluessel,",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:25:40.307123+00:00",
+          "write_calls": 4,
+          "error_calls": 4,
+          "errors": [
+            "POST /employee: Feltet eksisterer ikke i objektet.",
+            "POST /employee/employment: Verdien er ikke av korrekt type for dette feltet.",
+            "POST /salary/transaction: Verdien er ikke av korrekt type for dette feltet.",
+            "PUT /employee/entitlement/:grantEntitlementsByTemplate: HTTP 404 Not Found"
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/employee/employment"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/salary/transaction"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /employee: Feltet eksisterer ikke i objektet.",
+        "POST /employee/employment: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /salary/transaction: Verdien er ikke av korrekt type for dette feltet.",
+        "PUT /employee/entitlement/:grantEntitlementsByTemplate: HTTP 404 Not Found"
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:24:37.083674+00:00"
+    },
+    "task_20260321_132732": {
+      "signature": "the customer nordlys as (org. no. ORGNUM) has complained on the invoice for \"software license\" NOK NUM excl. VAT). create a full credit memo that reverses the entire invoice.",
+      "prompt_example": "Kunden Nordlys AS (org.nr 902392165) har reklamert på fakturaen for \"Programvarelisens\" (47350 kr ekskl. MVA). Opprett ei fullstendig kreditnota som reverserer heile fakturaen.",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:28:35.625965+00:00",
+          "write_calls": 7,
+          "error_calls": 6,
+          "errors": [
+            "GET /ledger/vatType: Illegal field in fields filter: pct. pct does not match a field in the model: VatTypeDTO",
+            "POST /customer: E-postadressen må være gyldig.; E-postadressen må være gyldig.",
+            "POST /order: Verdien er ikke av korrekt type for dette feltet.",
+            "POST /order/orderline: Verdien er ikke av korrekt type for dette feltet.",
+            "POST /invoice: Verdien er ikke av korrekt type for dette feltet."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/customer"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order/orderline"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/invoice"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/invoice/__inv_id__/:createCreditNote"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "GET /ledger/vatType: Illegal field in fields filter: pct. pct does not match a field in the model: VatTypeDTO",
+        "POST /customer: E-postadressen må være gyldig.; E-postadressen må være gyldig.",
+        "POST /order: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /order/orderline: Verdien er ikke av korrekt type for dette feltet.",
+        "POST /invoice: Verdien er ikke av korrekt type for dette feltet.",
+        "PUT /invoice/__inv_id__/:createCreditNote: HTTP 404 Not Found"
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:27:32.850603+00:00"
+    },
+    "task_20260321_133414": {
+      "signature": "register the lda forest provider with organization number ORGNUM. email: EMAIL",
+      "prompt_example": "Registe o fornecedor Floresta Lda com número de organização 883568885. E-mail: faktura@florestalda.no.",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:34:23.473672+00:00",
+          "write_calls": 1,
+          "error_calls": 0,
+          "errors": [],
+          "completed": true,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/supplier"
+            }
+          ]
+        }
+      ],
+      "best_sequence": [
+        {
+          "method": "POST",
+          "endpoint": "/supplier"
+        }
+      ],
+      "best_write_calls": 1,
+      "known_failures": [],
+      "known_working": [
+        "POST /supplier"
+      ],
+      "first_seen": "2026-03-21T13:34:14.369070+00:00"
+    },
+    "task_20260321_133425": {
+      "signature": "perform the March monthly closing of NUM. record the reversal of NUM nok accruals per month from the NUM account to expense). record the monthly depreciation of a fixed asset with acquisition cost N nok and useful life AMOUNTyears (linear depreciation for account NUM. check that the trial balance is zero. also record a salary provision (debit salary expense account NUM, credit accrued salary account NUM.",
+      "prompt_example": "Realize o encerramento mensal de março de 2026. Registe a reversão de acréscimos (11950 NOK por mês da conta 1710 para despesa). Registe a depreciação mensal de um ativo fixo com custo de aquisição 25",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:35:20.314461+00:00",
+          "write_calls": 1,
+          "error_calls": 11,
+          "errors": [
+            "GET /ledger/account: ",
+            "GET /ledger/account: ",
+            "GET /ledger/account: ",
+            "GET /ledger/account: ",
+            "GET /ledger/account: "
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "GET /ledger/account: ",
+        "POST /ledger/voucher: "
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:34:25.708152+00:00"
+    },
+    "task_20260321_134051": {
+      "signature": "Create and send an invoice to the customer Grünfeld GmbH (org. no. ORGNUM) via NUM nok without VAT. The bill concerns consultation hours.",
+      "prompt_example": "Erstellen und senden Sie eine Rechnung an den Kunden Grünfeld GmbH (Org.-Nr. 974406322) über 6650 NOK ohne MwSt. Die Rechnung betrifft Beratungsstunden.",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:42:15.547017+00:00",
+          "write_calls": 7,
+          "error_calls": 1,
+          "errors": [
+            "POST /order/orderline: Ugyldig mva-kode.; Finner ikke en gyldig regnskapskonto for mva-koden 1: Fradrag inngående avgift, høy sats."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/customer"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/order/orderline"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/invoice"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/invoice/{id}/:send"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /order/orderline: Ugyldig mva-kode.; Finner ikke en gyldig regnskapskonto for mva-koden 1: Fradrag inngående avgift, høy sats."
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:40:51.489953+00:00"
+    },
+    "task_20260321_134429": {
+      "signature": "total costs increased monally from January to February NUM. analyze the general ledger and find the three cost accounts with the largest increase in amount. create an internal project for each of the three accounts with the account's name. also create an activity for each project.",
+      "prompt_example": "Totalkostnadene auka monaleg frå januar til februar 2026. Analyser hovudboka og finn dei tre kostnadskontoane med størst auke i beløp. Opprett eit internt prosjekt for kvar av dei tre kontoane med kon",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:45:58.834927+00:00",
+          "write_calls": 11,
+          "error_calls": 6,
+          "errors": [
+            "POST /activity: Feltet eksisterer ikke i objektet.",
+            "POST /activity: Feltet eksisterer ikke i objektet.",
+            "POST /activity: Feltet eksisterer ikke i objektet.",
+            "POST /activity: Kan ikke være null.",
+            "POST /activity: Kan ikke være null."
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/employee"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/employee/entitlement/:grantEntitlementsByTemplate"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/project"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/project"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/project"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            },
+            {
+              "method": "POST",
+              "endpoint": "/activity"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /activity: Feltet eksisterer ikke i objektet.",
+        "POST /activity: Kan ikke være null."
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:44:29.355036+00:00"
+    },
+    "task_20260321_135712": {
+      "signature": "reconcile the bank statement (attached csv) against open invoices in tripletex. match incoming payments to customer invoices and outgoing payments to supplier invoices. handle partial payments correctly.",
+      "prompt_example": "Reconcile the bank statement (attached CSV) against open invoices in Tripletex. Match incoming payments to customer invoices and outgoing payments to supplier invoices. Handle partial payments correct",
+      "runs": [
+        {
+          "ts": "2026-03-21T13:59:04.505611+00:00",
+          "write_calls": 2,
+          "error_calls": 2,
+          "errors": [
+            "POST /ledger/voucher: Verdien er ikke av korrekt type for dette feltet.",
+            "PUT /ledger/account/__bank_account_id__: Wrong data format! Expected number. For input string: \"__bank_account_id__\""
+          ],
+          "completed": false,
+          "steps": [
+            {
+              "method": "POST",
+              "endpoint": "/ledger/voucher"
+            },
+            {
+              "method": "PUT",
+              "endpoint": "/ledger/account/__bank_account_id__"
+            }
+          ]
+        }
+      ],
+      "best_sequence": null,
+      "best_write_calls": null,
+      "known_failures": [
+        "POST /ledger/voucher: Verdien er ikke av korrekt type for dette feltet.",
+        "PUT /ledger/account/__bank_account_id__: Wrong data format! Expected number. For input string: \"__bank_account_id__\""
+      ],
+      "known_working": [],
+      "first_seen": "2026-03-21T13:57:12.512510+00:00"
+    }
+  },
+  "runs": []
+}

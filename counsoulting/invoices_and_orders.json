@@ -1,0 +1,112 @@
+{
+  "description": "Faktura (invoice) krever alltid en ordre (order) forst. Flyt: Kunde -> Ordre -> Faktura.",
+
+  "full_flow_example": {
+    "step1_create_customer": {
+      "method": "POST",
+      "url": "/customer",
+      "body": {"name": "Kunde AS", "isCustomer": true, "email": "kunde@as.no"},
+      "save": "customer_id = response.value.id"
+    },
+    "step2_create_order": {
+      "method": "POST",
+      "url": "/order",
+      "body": {
+        "customer": {"id": "<customer_id>"},
+        "orderDate": "2026-03-20",
+        "deliveryDate": "2026-03-27",
+        "orderLines": [
+          {
+            "description": "Konsulenttjenester",
+            "count": 1.0,
+            "unitPriceExcludingVatCurrency": 5000.00,
+            "vatType": {"id": 3}
+          }
+        ]
+      },
+      "save": "order_id = response.value.id",
+      "notes": "orderLines kan ha product.id (referanse til produkt) ELLER bare description+pris direkte."
+    },
+    "step3_create_invoice": {
+      "method": "POST",
+      "url": "/invoice",
+      "body": {
+        "invoiceDate": "2026-03-20",
+        "invoiceDueDate": "2026-04-03",
+        "customer": {"id": "<customer_id>"},
+        "orders": [{"id": "<order_id>"}]
+      },
+      "save": "invoice_id = response.value.id",
+      "notes": "invoiceDueDate er betalingsfrist. Vanlig er 14 dager etter invoiceDate."
+    }
+  },
+
+  "order_with_product_reference": {
+    "description": "Hvis produktet allerede finnes i systemet",
+    "order_body": {
+      "customer": {"id": 100},
+      "orderDate": "2026-03-20",
+      "orderLines": [
+        {
+          "product": {"id": 55},
+          "count": 3.0,
+          "unitPriceExcludingVatCurrency": 499.00,
+          "vatType": {"id": 3}
+        }
+      ]
+    }
+  },
+
+  "credit_note": {
+    "description": "Kreditnota opprettes fra en eksisterende faktura",
+    "method": "POST",
+    "url": "/invoice/{invoice_id}/:createCreditNote",
+    "body": {"date": "2026-03-20"},
+    "notes": "Dette reverserer fakturaen med negative bel\u00f8p. Returnerer ny faktura-id."
+  },
+
+  "list_invoices": {
+    "method": "GET",
+    "url": "/invoice",
+    "params": {
+      "fields": "id,invoiceNumber,invoiceDate,amountExcludingVatCurrency,customer",
+      "count": 100
+    }
+  },
+
+  "get_invoice": {
+    "method": "GET",
+    "url": "/invoice/77",
+    "params": {"fields": "*"}
+  },
+
+  "vat_types": {
+    "description": "MVA-satser i Norge",
+    "values": [
+      {"id": 1, "name": "Ingen MVA", "percentage": 0},
+      {"id": 2, "name": "Redusert MVA", "percentage": 15},
+      {"id": 3, "name": "Standard MVA", "percentage": 25},
+      {"id": 4, "name": "Mellomsat MVA", "percentage": 12}
+    ],
+    "note": "id=3 er standard (25%) og brukes oftest. Hent aktuell liste: GET /vatType"
+  },
+
+  "payment_registration": {
+    "description": "Registrere betaling pa en faktura",
+    "method": "POST",
+    "url": "/invoice/{invoice_id}/payment",
+    "body": {
+      "paymentDate": "2026-03-20",
+      "paymentTypeId": 2,
+      "paidAmount": 6250.00
+    },
+    "note": "paymentTypeId 1=Kontant, 2=Bankoverfor\u00f8ring. Hent: GET /paymentType"
+  },
+
+  "common_mistakes": [
+    "Opprette faktura uten ordre forst",
+    "Feil invoiceDueDate format (ikke YYYY-MM-DD)",
+    "Mangler customer.id i ordre",
+    "orderLines uten hverken product.id eller description"
+  ]
+}

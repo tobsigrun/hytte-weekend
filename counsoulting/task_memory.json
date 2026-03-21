@@ -1,0 +1,36 @@
+{
+  "history": [
+    {
+      "ts": "2026-03-21T10:01:50.341256+00:00",
+      "prompt": "Opprett en ansatt med navn Ola Nordmann, epost ola@example.com. Han skal være kontoadministrator.",
+      "task_type": "unknown",
+      "write_calls": 0,
+      "error_calls": 0,
+      "completed": false
+    },
+    {
+      "ts": "2026-03-21T10:03:11.471960+00:00",
+      "prompt": "Opprett en ansatt med navn Ola Nordmann, epost ola@example.com. Han skal være kontoadministrator.",
+      "task_type": "create_employee",
+      "write_calls": 3,
+      "error_calls": 2,
+      "completed": true
+    },
+    {
+      "ts": "2026-03-21T10:05:03.861920+00:00",
+      "prompt": "Uno de sus clientes tiene una factura vencida. Encuentre la factura vencida y registre un cargo por recordatorio de 50 NOK. Debito cuentas por cobrar ",
+      "task_type": "unknown",
+      "write_calls": 0,
+      "error_calls": 0,
+      "completed": false
+    },
+    {
+      "ts": "2026-03-21T10:07:02.383059+00:00",
+      "prompt": "Opprett prosjektet \"Oppgradering Fjordkraft\" knyttet til kunden Fjordkraft AS (org.nr 953177234). Prosjektleder er Henrik Johansen (henrik.johansen@ex",
+      "task_type": "unknown",
+      "write_calls": 0,
+      "error_calls": 0,
+      "completed": false
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "endpoint_base": "/product",
+  "description": "Produkter/varer som kan linkes til ordrelinjer.",
+
+  "create_product": {
+    "method": "POST",
+    "url": "/product",
+    "body": {
+      "name": "Konsulenttjeneste",
+      "number": "PROD-001",
+      "costExcludingVatCurrency": 1000.00,
+      "priceExcludingVatCurrency": 2000.00,
+      "vatType": {"id": 3},
+      "unit": {"id": 1},
+      "currency": {"id": 1}
+    },
+    "response": {
+      "value": {"id": 55, "name": "Konsulenttjeneste", "number": "PROD-001"}
+    },
+    "notes": "number er produktkode (valgfri string). currency id=1 er NOK."
+  },
+
+  "create_physical_product": {
+    "method": "POST",
+    "url": "/product",
+    "body": {
+      "name": "Stol",
+      "priceExcludingVatCurrency": 799.00,
+      "vatType": {"id": 3},
+      "unit": {"id": 1},
+      "isStockItem": true,
+      "stockOfGoods": 50
+    }
+  },
+
+  "list_products": {
+    "method": "GET",
+    "url": "/product",
+    "params": {"fields": "id,name,number,priceExcludingVatCurrency", "count": 100}
+  },
+
+  "units": {
+    "description": "Enheter. Hent med GET /product/unit",
+    "common": [
+      {"id": 1, "name": "stk", "description": "Stykk"},
+      {"id": 2, "name": "time", "description": "Timer"},
+      {"id": 3, "name": "dag", "description": "Dager"},
+      {"id": 4, "name": "kg", "description": "Kilogram"},
+      {"id": 5, "name": "m", "description": "Meter"}
+    ]
+  },
+
+  "currencies": {
+    "description": "Hent med GET /currency",
+    "common": [
+      {"id": 1, "isoCode": "NOK"},
+      {"id": 2, "isoCode": "EUR"},
+      {"id": 3, "isoCode": "USD"},
+      {"id": 4, "isoCode": "GBP"},
+      {"id": 5, "isoCode": "SEK"},
+      {"id": 6, "isoCode": "DKK"}
+    ]
+  }
+}

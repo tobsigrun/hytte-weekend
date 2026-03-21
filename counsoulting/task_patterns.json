@@ -1,0 +1,187 @@
+{
+  "description": "Fullstendige oppgavemonstre med API-sekvenser. Bruk dette som kart for agenten.",
+
+  "scoring_note": "Agenten scores pa: (1) korrekthet felt-for-felt, (2) antall API-kall (farre=bedre), (3) antall 4xx feil (ingen=best). Maks score 6.0 for Tier 3.",
+
+  "tier_1_tasks": {
+
+    "create_employee": {
+      "description": "Opprett en ansatt",
+      "min_calls": 1,
+      "sequence": ["POST /employee"],
+      "score_multiplier": 1
+    },
+
+    "create_customer": {
+      "description": "Opprett en kunde",
+      "min_calls": 1,
+      "sequence": ["POST /customer with isCustomer:true"],
+      "score_multiplier": 1
+    },
+
+    "create_supplier": {
+      "description": "Opprett en leverandor",
+      "min_calls": 1,
+      "sequence": ["POST /customer with isSupplier:true"],
+      "score_multiplier": 1
+    },
+
+    "create_product": {
+      "description": "Opprett et produkt/vare",
+      "min_calls": 1,
+      "sequence": ["POST /product"],
+      "score_multiplier": 1
+    },
+
+    "create_invoice_simple": {
+      "description": "Opprett faktura (ny kunde, enkelt produkt)",
+      "min_calls": 3,
+      "sequence": [
+        "POST /customer",
+        "POST /order (med inline orderLines, ikke separat produkt)",
+        "POST /invoice"
+      ],
+      "score_multiplier": 1
+    }
+  },
+
+  "tier_2_tasks": {
+
+    "create_invoice_with_product": {
+      "description": "Opprett faktura med eksisterende/nytt produkt",
+      "min_calls": 4,
+      "sequence": [
+        "POST /customer",
+        "POST /product",
+        "POST /order (med product.id referanse)",
+        "POST /invoice"
+      ],
+      "score_multiplier": 2
+    },
+
+    "register_payment": {
+      "description": "Registrer betaling pa faktura",
+      "min_calls": 5,
+      "sequence": [
+        "POST /customer",
+        "POST /order",
+        "POST /invoice",
+        "POST /invoice/{id}/payment  OR  PUT /invoice/{id} med payment-felter"
+      ],
+      "score_multiplier": 2
+    },
+
+    "create_credit_note": {
+      "description": "Opprett kreditnota pa eksisterende faktura",
+      "min_calls": 4,
+      "sequence": [
+        "POST /customer",
+        "POST /order",
+        "POST /invoice",
+        "POST /invoice/{id}/:createCreditNote"
+      ],
+      "score_multiplier": 2
+    },
+
+    "create_project_with_customer": {
+      "description": "Opprett prosjekt med ny kunde og prosjektleder",
+      "min_calls": 3,
+      "sequence": [
+        "POST /customer",
+        "POST /employee (hvis prosjektleder ikke finnes)",
+        "POST /project"
+      ],
+      "score_multiplier": 2
+    },
+
+    "travel_expense_with_employee": {
+      "description": "Registrer reiseregning for ansatt",
+      "min_calls": 2,
+      "sequence": [
+        "POST /employee (hvis ikke finnes)",
+        "POST /travelExpense"
+      ],
+      "score_multiplier": 2
+    }
+  },
+
+  "tier_3_tasks": {
+
+    "bank_reconciliation": {
+      "description": "Bankavregning fra CSV/fil",
+      "min_calls": "variable",
+      "sequence": [
+        "Les CSV/PDF for aa finne transaksjoner",
+        "GET /ledger/account for kontoer",
+        "POST /ledger/voucher for hver transaksjon",
+        "Matche mot eksisterende posteringer"
+      ],
+      "score_multiplier": 3
+    },
+
+    "complex_error_correction": {
+      "description": "Korriger feil i eksisterende posteringer",
+      "min_calls": "variable",
+      "sequence": [
+        "GET /ledger/voucher for aa finne feilpostingen",
+        "DELETE eller reverse",
+        "POST ny korrekt postering"
+      ],
+      "score_multiplier": 3
+    }
+  },
+
+  "efficiency_rules": {
+    "rule1": "Sandkassen starter ALLTID TOM. Ikke GET for aa sjekke om noe finnes forst ved opprettingsoppgaver.",
+    "rule2": "Etter POST faar du ID i response — ikke GET den samme ressursen igjen.",
+    "rule3": "Hvert 4xx feil trekker fra efficiency-bonus. Les feilmeldingen og fiks i ETT retry.",
+    "rule4": "For 'slett X'-oppgaver: GET for aa finne ID, sa DELETE. Maks 2 kall.",
+    "rule5": "For 'oppdater X'-oppgaver: GET full entity, merge endringer, PUT. Maks 2 kall.",
+    "rule6": "Bruk fields=id,... for aa begrense responsstorrelse pa list-kall."
+  },
+
+  "language_indicators": {
+    "nb": {
+      "create": ["opprett", "lag", "registrer", "legg til"],
+      "update": ["oppdater", "endre", "sett", "legg til telefon", "legg til epost"],
+      "delete": ["slett", "fjern", "kanseller"],
+      "find": ["finn", "hent", "vis"]
+    },
+    "en": {
+      "create": ["create", "add", "register", "make"],
+      "update": ["update", "change", "set", "modify"],
+      "delete": ["delete", "remove", "cancel"],
+      "find": ["find", "get", "show", "list"]
+    },
+    "de": {
+      "create": ["erstelle", "lege an", "registriere"],
+      "update": ["aktualisiere", "aendere", "setze"],
+      "delete": ["loesche", "entferne"],
+      "find": ["finde", "zeige", "liste"]
+    },
+    "fr": {
+      "create": ["creer", "ajouter", "enregistrer"],
+      "update": ["mettre a jour", "modifier", "changer"],
+      "delete": ["supprimer", "effacer"],
+      "find": ["trouver", "afficher"]
+    },
+    "es": {
+      "create": ["crear", "agregar", "registrar"],
+      "update": ["actualizar", "cambiar", "modificar"],
+      "delete": ["eliminar", "borrar"],
+      "find": ["encontrar", "buscar"]
+    },
+    "pt": {
+      "create": ["criar", "adicionar", "registrar"],
+      "update": ["atualizar", "alterar", "modificar"],
+      "delete": ["excluir", "remover"],
+      "find": ["encontrar", "buscar"]
+    },
+    "nn": {
+      "create": ["opprett", "lag", "registrer"],
+      "update": ["oppdater", "endre", "sett"],
+      "delete": ["slett", "fjern"],
+      "find": ["finn", "hent"]
+    }
+  }
+}

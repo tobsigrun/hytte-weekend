@@ -1,0 +1,96 @@
+{
+  "endpoint_base": "/travelExpense",
+  "description": "Reiseregninger. Knyttes alltid til en ansatt.",
+
+  "create": {
+    "method": "POST",
+    "url": "/travelExpense",
+    "body": {
+      "employee": {"id": 42},
+      "description": "Kundemoete i Oslo",
+      "departureDate": "2026-03-10",
+      "returnDate": "2026-03-11",
+      "isCompleted": false,
+      "isClosed": false,
+      "paymentCurrency": {"id": 1}
+    },
+    "response": {
+      "value": {"id": 77, "description": "Kundemoete i Oslo", "employee": {"id": 42}}
+    }
+  },
+
+  "create_with_cost_categories": {
+    "method": "POST",
+    "url": "/travelExpense",
+    "body": {
+      "employee": {"id": 42},
+      "description": "Fagkonferanse",
+      "departureDate": "2026-04-01",
+      "returnDate": "2026-04-03",
+      "isCompleted": false,
+      "travelDetails": {
+        "isForeignTravel": false,
+        "isDayTrip": false
+      },
+      "perDiemCompensations": [],
+      "mileageAllowances": [],
+      "costs": [
+        {
+          "description": "Hotell",
+          "amountCurrencyIncVat": 1200.00,
+          "vatType": {"id": 3},
+          "paymentCurrency": {"id": 1},
+          "travelExpenseCategory": {"id": 1}
+        }
+      ]
+    }
+  },
+
+  "list": {
+    "method": "GET",
+    "url": "/travelExpense",
+    "params": {"fields": "id,description,employee,departureDate,returnDate", "count": 100}
+  },
+
+  "get_by_id": {
+    "method": "GET",
+    "url": "/travelExpense/77",
+    "params": {"fields": "*"}
+  },
+
+  "delete": {
+    "method": "DELETE",
+    "url": "/travelExpense/77",
+    "notes": "Sletter reiseregningen. Kun mulig hvis den ikke er godkjent/avsluttet."
+  },
+
+  "update": {
+    "method": "PUT",
+    "url": "/travelExpense/77",
+    "body": {
+      "id": 77,
+      "employee": {"id": 42},
+      "description": "Oppdatert beskrivelse",
+      "departureDate": "2026-03-10",
+      "returnDate": "2026-03-11",
+      "isCompleted": false
+    },
+    "notes": "Hent alltid forst med GET, merge endringer, send tilbake."
+  },
+
+  "approve": {
+    "description": "Godkjenn og avslutt reiseregning",
+    "method": "PUT",
+    "url": "/travelExpense/77/:approve"
+  },
+
+  "common_task_patterns": {
+    "delete_travel_expense": {
+      "steps": [
+        "GET /travelExpense?fields=id,description,employee  (finn riktig id basert pa navn/dato)",
+        "DELETE /travelExpense/{id}"
+      ],
+      "note": "Sandkassen starter tom, men 'slett X'-oppgaver forutsetter at X finnes. Sjekk om det finnes forst."
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "endpoint_base": "/customer",
+  "description": "Kunder OG leverandorer bruker samme endepunkt. Skilles med isCustomer og isSupplier booleans.",
+
+  "operations": {
+
+    "create_customer": {
+      "method": "POST",
+      "url": "/customer",
+      "body": {
+        "name": "Acme AS",
+        "email": "post@acme.no",
+        "isCustomer": true,
+        "isSupplier": false,
+        "organizationNumber": "987654321",
+        "phoneNumberMobile": "22334455",
+        "postalAddress": {
+          "addressLine1": "Industriveien 10",
+          "city": "Bergen",
+          "postalCode": "5003",
+          "country": {"id": 161}
+        }
+      },
+      "response": {
+        "value": {
+          "id": 100,
+          "name": "Acme AS",
+          "email": "post@acme.no",
+          "isCustomer": true,
+          "customerNumber": "10001"
+        }
+      },
+      "notes": "organizationNumber ma vaere noyaktig 9 siffer for norske org.nr."
+    },
+
+    "create_supplier": {
+      "method": "POST",
+      "url": "/customer",
+      "body": {
+        "name": "LeverandorAS",
+        "email": "info@leverandor.no",
+        "isCustomer": false,
+        "isSupplier": true,
+        "organizationNumber": "123456789"
+      },
+      "notes": "Leverandorer bruker SAMME /customer endpoint, bare isSupplier=true"
+    },
+
+    "list_customers": {
+      "method": "GET",
+      "url": "/customer",
+      "params": {
+        "isCustomer": true,
+        "fields": "id,name,email,customerNumber",
+        "count": 100
+      }
+    },
+
+    "search_by_name": {
+      "method": "GET",
+      "url": "/customer",
+      "params": {
+        "name": "Acme",
+        "fields": "id,name,email",
+        "count": 10
+      },
+      "notes": "Soket er CONTAINS, ikke exact match."
+    },
+
+    "update_customer": {
+      "method": "PUT",
+      "url": "/customer/100",
+      "body": {
+        "id": 100,
+        "name": "Acme AS",
+        "email": "ny@acme.no",
+        "isCustomer": true,
+        "phoneNumberMobile": "98765432"
+      },
+      "notes": "Hent alltid navarende tilstand med GET /customer/100?fields=* forst, endre felter, send alt tilbake."
+    }
+  },
+
+  "common_mistakes": [
+    "Mangler 'name' felt (422)",
+    "organizationNumber != 9 siffer (422)",
+    "Setter verken isCustomer eller isSupplier til true"
+  ]
+}
