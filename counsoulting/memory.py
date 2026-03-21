@@ -4,13 +4,15 @@ Memory — stores optimal API sequences per task type.
 """
 import json
 import logging
+import os
 import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 log = logging.getLogger(__name__)
-MEMORY_FILE = Path("task_memory.json")
+_data_dir = Path(os.environ.get("TASK_DB_FILE", "task_db.json")).parent
+MEMORY_FILE = _data_dir / "task_memory.json"
 _lock = threading.Lock()
 
 # Pre-seeded from everything we learned this competition

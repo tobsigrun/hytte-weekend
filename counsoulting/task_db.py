@@ -10,6 +10,7 @@ Core idea:
 
 import json
 import logging
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -17,7 +18,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 log = logging.getLogger(__name__)
-DB_FILE = Path("task_db.json")
+DB_FILE = Path(os.environ.get("TASK_DB_FILE", "task_db.json"))
 _lock = threading.Lock()
 
 # ---------------------------------------------------------------------------
@@ -142,10 +143,12 @@ def similarity(a: str, b: str) -> float:
 def _load() -> dict:
     if DB_FILE.exists():
         try:
-            return json.loads(DB_FILE.read_text())
+            data = json.loads(DB_FILE.read_text())
+            data.setdefault("leaderboard", {})
+            return data
         except Exception:
             pass
-    return {"tasks": {}, "runs": []}
+    return {"tasks": {}, "runs": [], "leaderboard": {}}
 
 
 def _save(data: dict) -> None:
@@ -308,12 +311,40 @@ def get_stats() -> dict:
     with _lock:
         data = _load()
         tasks = data.get("tasks", {})
+        lb = data.get("leaderboard", {})
         solved = sum(1 for t in tasks.values() if t.get("best_sequence"))
+        total_score = sum(e.get("best_score", 0) for e in lb.values())
         return {
             "unique_tasks_seen": len(tasks),
             "tasks_solved": solved,
             "total_runs": sum(len(t.get("runs", [])) for t in tasks.values()),
+            "leaderboard_mapped": len(lb),
+            "estimated_score": round(total_score, 2),
         }
+
+
+def set_leaderboard(leaderboard_num: int, task_id: str, score: float = None) -> None:
+    """Koble leaderboard-tasknummer til intern task_id, og registrer score."""
+    with _lock:
+        data = _load()
+        lb = data.setdefault("leaderboard", {})
+        entry = lb.setdefault(str(leaderboard_num), {"task_id": task_id, "scores": []})
+        entry["task_id"] = task_id
+        if score is not None:
+            entry.setdefault("scores", []).append({
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "score": score,
+            })
+            entry["best_score"] = max(s["score"] for s in entry["scores"])
+        _save(data)
+        log.info(f"Leaderboard #{leaderboard_num} → {task_id}" +
+                 (f" (score={score})" if score is not None else ""))
+
+
+def get_leaderboard() -> dict:
+    with _lock:
+        data = _load()
+        return data.get("leaderboard", {})
 
 
 def get_all() -> dict:

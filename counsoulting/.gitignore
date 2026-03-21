@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.pyc
+token.txt
+/tmp/
+task_db.json
+task_memory.json

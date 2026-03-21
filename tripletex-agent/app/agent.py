@@ -20,7 +20,10 @@ def _resolve(value, context: dict):
                 if isinstance(obj, dict):
                     obj = obj.get(key)
                 elif isinstance(obj, list) and key.isdigit():
-                    obj = obj[int(key)]
+                    idx = int(key)
+                    if idx >= len(obj):
+                        return match.group(0)  # empty list — leave placeholder unresolved
+                    obj = obj[idx]
                 else:
                     return match.group(0)
             return str(obj) if obj is not None else match.group(0)
@@ -63,6 +66,14 @@ async def _execute_step(step: dict, context: dict, client: TripletexClient) -> d
     path = _resolve(step["path"], context)
     body = _resolve(step.get("body", {}), context)
 
+    # If path or body still contains unresolved placeholders, skip this step
+    if "{{" in str(path):
+        logger.warning(f"Step {step['id']} skipped — unresolved placeholder in path: {path}")
+        return {"status_code": 400, "data": {"error": "unresolved placeholder in path"}}
+    if "{{" in str(body):
+        logger.warning(f"Step {step['id']} skipped — unresolved placeholder in body: {body}")
+        return {"status_code": 400, "data": {"error": "unresolved placeholder in body"}}
+
     if method == "GET":
         result = await client.get(path, params=body if body else None)
     elif method == "POST":
@@ -75,10 +86,11 @@ async def _execute_step(step: dict, context: dict, client: TripletexClient) -> d
         raise ValueError(f"Unknown HTTP method: {method}")
 
     # If the call failed, ask LLM for a correction (only once)
-    if result["status_code"] >= 400:
+    # Never retry on 403/401 — token/auth errors are unrecoverable
+    if result["status_code"] >= 400 and result["status_code"] not in (401, 403):
         logger.warning(f"Step {step['id']} failed with {result['status_code']}, requesting correction")
         corrected = await correct_step(step, body, result)
-        if corrected:
+        if corrected and "method" in corrected and "path" in corrected:
             corrected_body = _resolve(corrected.get("body", {}), context)
             corrected_method = corrected["method"].upper()
             corrected_path = _resolve(corrected["path"], context)

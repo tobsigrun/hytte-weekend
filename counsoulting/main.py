@@ -11,27 +11,45 @@ import asyncio
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
 
 from agent import run_agent
-from task_db import get_stats, get_all
+from task_db import get_stats, get_all, set_leaderboard, get_leaderboard
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
                     datefmt="%H:%M:%S")
 log = logging.getLogger("main")
 
+class StripPathMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        # Strip trailing spaces and dots from path (competition platform bug)
+        scope = request.scope
+        clean = scope["path"].rstrip(". ")
+        if not clean:
+            clean = "/"
+        scope["path"] = clean
+        scope["raw_path"] = clean.encode()
+        return await call_next(request)
+
 app = FastAPI(title="Tripletex NM Agent")
+app.add_middleware(StripPathMiddleware)
 TMP = Path("/tmp/tripletex")
 TMP.mkdir(exist_ok=True)
 
 
 @app.on_event("startup")
 def startup():
-    if not os.environ.get("OPENAI_API_KEY"):
-        log.error("OPENAI_API_KEY not set!")
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        log.error("ANTHROPIC_API_KEY not set!")
     else:
         s = get_stats()
-        log.info(f"✅ Agent ready | tasks seen: {s['unique_tasks_seen']} | solved: {s['tasks_solved']}")
+        log.info(
+            f"✅ Agent ready | tasks seen: {s['unique_tasks_seen']} | "
+            f"solved: {s['tasks_solved']} | lb mapped: {s['leaderboard_mapped']} | "
+            f"score: {s['estimated_score']}"
+        )
 
 
 @app.post("/")
@@ -58,6 +76,7 @@ async def solve(request: Request):
         try:
             raw = base64.b64decode(f["content_base64"])
             dest = TMP / f["filename"]
+            dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(raw)
             saved_files.append({"filename": f["filename"],
                                  "path": str(dest),
@@ -99,28 +118,75 @@ def clear_tasks():
     return {"status": "cleared"}
 
 
+@app.get("/leaderboard")
+def view_leaderboard():
+    """Se alle leaderboard-koblinger og scorer."""
+    lb = get_leaderboard()
+    stats = get_stats()
+    return {"leaderboard": lb, "estimated_total_score": stats["estimated_score"]}
+
+
+@app.post("/leaderboard/{num}")
+async def map_leaderboard(num: int, request: Request):
+    """
+    Koble leaderboard-tasknummer til intern task_id, og lagre score.
+
+    Body (JSON):
+      { "task_id": "task_20260321_123456", "score": 3.5 }
+      score er valgfritt — kan settes inn etterpå.
+    """
+    body = await request.json()
+    task_id = body.get("task_id", "")
+    score = body.get("score")  # None hvis ikke oppgitt
+    if not task_id:
+        return JSONResponse({"error": "task_id required"}, status_code=400)
+    set_leaderboard(num, task_id, score)
+    return {"status": "ok", "leaderboard_num": num, "task_id": task_id, "score": score}
+
+
 @app.get("/dashboard")
 def dashboard():
     from fastapi.responses import HTMLResponse
     data = get_all()
     tasks = data.get("tasks", {})
+    lb = data.get("leaderboard", {})
 
+    # Bygg omvendt mapping: task_id → leaderboard-info
+    lb_by_task = {}
+    for num, entry in lb.items():
+        tid = entry.get("task_id", "")
+        lb_by_task[tid] = {
+            "num": num,
+            "best_score": entry.get("best_score"),
+        }
+
+    stats = get_stats()
     rows = ""
     for tid, t in sorted(tasks.items()):
         runs = t.get("runs", [])
         best = t.get("best_write_calls", "—")
         solved = "✅" if t.get("best_sequence") else "❌"
         last_errs = runs[-1].get("errors", [])[:2] if runs else []
-        seq = " → ".join(f"{s['method']} {s['endpoint'][:30]}" for s in (t.get("best_sequence") or []))
+        seq = " → ".join(f"{s['method']} {s['endpoint'][:28]}" for s in (t.get("best_sequence") or []))
         err_html = "<br>".join(f"<span style='color:#f87'>⚠ {e[:80]}</span>" for e in last_errs)
+
+        lb_info = lb_by_task.get(tid)
+        if lb_info:
+            score_str = f"<b style='color:#ffd700'>#{lb_info['num']}</b>"
+            if lb_info["best_score"] is not None:
+                score_str += f"<br><span style='color:#6f6'>{lb_info['best_score']:.1f}p</span>"
+        else:
+            score_str = "<span style='color:#555'>—</span>"
+
         rows += f"""<tr>
           <td>{solved}</td>
           <td style='font-size:10px;color:#aaa'>{tid[-15:]}</td>
-          <td style='max-width:250px;font-size:11px'>{t.get('prompt_example','')[:100]}</td>
-          <td style='font-size:10px;color:#6cf'>{t.get('signature','')[:70]}</td>
+          <td style='max-width:220px;font-size:11px'>{t.get('prompt_example','')[:100]}</td>
+          <td style='font-size:10px;color:#6cf'>{t.get('signature','')[:60]}</td>
           <td style='text-align:center'>{len(runs)}</td>
           <td style='text-align:center;color:#6f6'>{best}</td>
-          <td style='font-size:10px;color:#8cf'>{seq[:100]}</td>
+          <td style='text-align:center'>{score_str}</td>
+          <td style='font-size:10px;color:#8cf'>{seq[:90]}</td>
           <td style='font-size:10px'>{err_html}</td>
         </tr>"""
 
@@ -142,9 +208,15 @@ tr:hover td{{background:#161b22}}
 <div class='s'>Seen: <span>{len(tasks)}</span></div>
 <div class='s'>Solved: <span>{sum(1 for t in tasks.values() if t.get('best_sequence'))}</span></div>
 <div class='s'>Runs: <span>{sum(len(t.get('runs',[])) for t in tasks.values())}</span></div>
+<div class='s'>LB mapped: <span>{stats['leaderboard_mapped']}</span></div>
+<div class='s' style='border:1px solid #ffd700'>Score: <span style='color:#ffd700'>{stats['estimated_score']}</span></div>
 </div><br>
 <table>
-<tr><th></th><th>ID</th><th>Prompt</th><th>Signature</th><th>Runs</th><th>Writes</th><th>Best sequence</th><th>Errors</th></tr>
+<tr><th></th><th>ID</th><th>Prompt</th><th>Signature</th><th>Runs</th><th>Writes</th><th>LB#/Score</th><th>Best sequence</th><th>Errors</th></tr>
 {rows}
-</table></body></html>"""
+</table>
+<br><small style='color:#555'>
+Koble task til leaderboard: POST /leaderboard/&lt;num&gt; med body {{"task_id":"task_xxx","score":3.5}}
+</small>
+</body></html>"""
     return HTMLResponse(html)

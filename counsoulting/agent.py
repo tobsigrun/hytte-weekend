@@ -1,20 +1,20 @@
 """
 Tripletex AI Agent — NM i AI 2026
-Pipeline: recognize task → inject history → plan → execute → learn
+Agentic tool-use loop: Claude calls tripletex_api() one step at a time.
 """
 
+import asyncio
 import json
 import logging
-import re
+import os
 import time
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
 
 import requests
-from openai import OpenAI
+from anthropic import AsyncAnthropic
 
 from task_db import find_similar_task, register_task, record_run, get_task_context
+from memory import get_sequence_hint, get_failure_context
 from pdf_extractor import extract_text_from_file
 
 log = logging.getLogger(__name__)
@@ -22,8 +22,6 @@ log = logging.getLogger(__name__)
 TODAY = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 TODAY_YEAR = TODAY[:4]
 TODAY_MONTH = int(TODAY[5:7])
-TODAY_YM = TODAY[:7]
-DUE_DATE = TODAY[:8] + str(min(28, int(TODAY[8:]) + 14)).zfill(2)
 
 
 def ensure_bank_account(base_url: str, session_token: str) -> None:
@@ -54,274 +52,195 @@ class TripletexClient:
         self.errors = []
         self.steps_executed = []
 
-    def _req(self, method: str, endpoint: str,
+    def call(self, method: str, path: str,
              params: dict = None, body: dict = None) -> dict:
+        from urllib.parse import parse_qs
         extra = {}
-        if "?" in endpoint:
-            path, qs = endpoint.split("?", 1)
-            from urllib.parse import parse_qs
+        if "?" in path:
+            p, qs = path.split("?", 1)
             parsed = parse_qs(qs, keep_blank_values=True)
             extra = {k: v[0] if len(v) == 1 else v for k, v in parsed.items()}
-            endpoint = path
-        url = f"{self.base_url}{endpoint if endpoint.startswith('/') else '/' + endpoint}"
+            path = p
+        url = f"{self.base_url}{path if path.startswith('/') else '/' + path}"
         all_params = {**(params or {}), **extra}
+        method = method.upper()
         if method in ("POST", "PUT", "DELETE", "PATCH"):
             self.write_calls += 1
-            self.steps_executed.append({"method": method, "endpoint": endpoint})
+            self.steps_executed.append({"method": method, "endpoint": path})
         try:
-            resp = requests.request(method, url, auth=self.auth,
-                                    params=all_params or None,
-                                    json=body if method in ("POST", "PUT", "PATCH") else None,
-                                    timeout=30)
+            resp = requests.request(
+                method, url, auth=self.auth,
+                params=all_params or None,
+                json=body if method in ("POST", "PUT", "PATCH") else None,
+                timeout=30,
+            )
             data = resp.json() if resp.content else {}
             icon = "✅" if resp.status_code < 400 else "❌"
-            log.info(f"{icon} {method} {endpoint} → {resp.status_code} | {json.dumps(data)[:200]}")
+            log.info(f"{icon} {method} {path} → {resp.status_code} | {json.dumps(data)[:300]}")
             if resp.status_code >= 400:
                 self.error_calls += 1
                 msgs = data.get("validationMessages") or []
-                err = "; ".join(m.get("message", "") for m in msgs) or data.get("message", "")
-                self.errors.append(f"{method} {endpoint}: {err[:120]}")
+                err = "; ".join(m.get("message", "") for m in msgs) or data.get("message", str(data))
+                self.errors.append(f"{method} {path}: {err[:120]}")
                 data["_status"] = resp.status_code
                 data["_error"] = err
             return data
         except Exception as e:
+            log.error(f"API call error: {e}")
             return {"_error": str(e), "_status": 0}
 
-    def get(self, ep, params=None): return self._req("GET", ep, params=params)
-    def post(self, ep, body): return self._req("POST", ep, body=body)
-    def put(self, ep, body=None, params=None): return self._req("PUT", ep, params=params, body=body or {})
-    def delete(self, ep): return self._req("DELETE", ep)
+
+TOOLS = [
+    {
+        "name": "tripletex_api",
+        "description": "Make a Tripletex API call. All calls go through the proxy base_url.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "method": {
+                    "type": "string",
+                    "enum": ["GET", "POST", "PUT", "DELETE"],
+                    "description": "HTTP method",
+                },
+                "path": {
+                    "type": "string",
+                    "description": "API path, e.g. /employee, /customer, /invoice/123",
+                },
+                "params": {
+                    "type": "object",
+                    "description": "Query parameters (used for GET filters AND for PUT action endpoints like /:payment, /:send)",
+                },
+                "body": {
+                    "type": "object",
+                    "description": "JSON body for POST and regular PUT requests (NOT for action endpoints like /:payment, /:send)",
+                },
+            },
+            "required": ["method", "path"],
+        },
+    },
+    {
+        "name": "done",
+        "description": "Call this when the task is fully completed successfully.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+]
 
 
-class PlanExecutor:
-    def __init__(self, api: TripletexClient):
-        self.api = api
-        self.vars: dict = {}
+SYSTEM_PROMPT_TEMPLATE = """\
+TODAY={today}. Use {today} for ALL dates. NEVER use 2023/2024/2025 dates.
 
-    def _sub(self, obj: Any) -> Any:
-        if isinstance(obj, str):
-            # Only substitute if variable exists, else keep placeholder
-            def replace(m):
-                key = m.group(1)
-                val = self.vars.get(key)
-                if val is not None:
-                    return str(val)
-                return m.group(0)
-            return re.sub(r'__(\w+)__', replace, obj)
-        elif isinstance(obj, dict):
-            return {k: self._sub(v) for k, v in obj.items()}
-        elif isinstance(obj, list):
-            return [self._sub(i) for i in obj]
-        return obj
+You are a Tripletex accounting agent. Complete tasks by calling the API. Sandbox may have pre-existing data — always search before creating (invoices, products, customers).
 
-    def _get_id(self, resp: dict) -> Any:
-        if isinstance(resp.get("value"), dict):
-            return resp["value"].get("id")
-        vals = resp.get("values", [])
-        return vals[0].get("id") if vals else None
+RULES:
+1. ONE tool call per response. Wait for result before next call.
+2. Call done() ONLY when task is FULLY complete. Never after unresolved errors.
+3. Action endpoints (/:payment, /:send, /:createCreditNote) use PARAMS not body.
+4. For products: GET /ledger/vatType first. Use "Utgående" types for sales (id from response, NEVER hardcoded). "Inngående" for purchases.
+5. Payment amounts: read from invoice "amount" field. NEVER calculate manually.
+6. PUT /employee: NEVER include email. MUST include dateOfBirth:"1990-01-01".
+7. POST /employee: include dateOfBirth:"1990-01-01" to avoid extra PUT.
+8. GET /ledger/account?number=XXXX — always use number param, never paginate.
+9. Reuse IDs from POST responses, don't re-fetch.
+10. If bank account error: GET /ledger/account?number=1920 → PUT with bankAccountNumber:"15030100112"
 
-    def _get_field(self, resp: dict, field: str) -> Any:
-        v = resp.get("value") or {}
-        return v.get(field)
+KEY ENDPOINTS (Tripletex-specific):
+- GET/POST /employee — PUT: no email, needs dateOfBirth
+- GET/POST /customer — isCustomer:true
+- GET/POST /supplier — isSupplier:true
+- GET/POST /product — vatType:{{id:X}} from /ledger/vatType
+- GET/POST /order → POST /order/orderline → POST /invoice
+- PUT /invoice/{{id}}/:send — params: sendType=EMAIL
+- PUT /invoice/{{id}}/:payment — params: paymentDate,paymentTypeId,paidAmount,paidAmountCurrency
+- PUT /invoice/{{id}}/:createCreditNote — params: date={today}
+- GET/POST /project — number="PRJ-XXXX", fixedprice (lowercase!), isFixedPrice:true
+- GET/POST /department — name, departmentNumber (string)
+- GET/POST /travelExpense — travelDetails:{{departureDate,returnDate,destination,purpose,isDayTrip}}
+- GET/POST /travelExpense/cost — no "comment" field!
+- GET /travelExpense/costCategory, GET /travelExpense/paymentType, GET /travelExpense/rateCategory
+- GET /activity, GET/POST /timesheet/entry
+- GET/POST /ledger/voucher — POST body: {{date,description,postings:[{{row:1,date,amount,amountCurrency,account:{{id}}}}]}}
+- GET /ledger/posting — get postings with dateFrom/dateTo filters
+- GET /ledger/account?number=XXXX
+- GET /ledger/vatType
+- GET /invoice/paymentType
+- GET /company/>withLoginAccess — note: > not /
+- POST /supplierInvoice — with nested voucher
+- POST /salary/transaction, GET /salary/type
 
-    def execute(self, steps: list) -> tuple:
-        errors = []
-        for step in steps:
-            method = step.get("method", "GET").upper()
-            endpoint = self._sub(step.get("endpoint", ""))
-            body = self._sub(step.get("body", {}))
-            params = self._sub(step.get("params", {}))
-            save_as = step.get("save_as")
-            save_field = step.get("save_field")
+WORKFLOWS (short):
+INVOICE: GET /product (reuse if exists) → GET /ledger/vatType → POST /product → POST /customer → POST /order → POST /order/orderline → POST /invoice [→ /:send if asked] [→ /:payment if asked]
+CREDIT NOTE: GET /invoice (dateFrom:2000-01-01,dateTo:2030-12-31) → PUT /:createCreditNote params:date={today}
+PAYMENT: GET /invoice → GET /invoice/paymentType → PUT /:payment params:paymentDate,paymentTypeId,paidAmount=invoice.amount
+REVERSE PAYMENT (reopen invoice): PUT /:payment with NEGATIVE paidAmount. NEVER use :createCreditNote!
+EMPLOYEE: POST /employee {{firstName,lastName,email,dateOfBirth:"1990-01-01"}} → if 422: GET /employee → PUT {{id,version,firstName,lastName,dateOfBirth:"1990-01-01"}} (no email in PUT)
+SALARY: GET /employee → GET /salary/type (Fastlønn=2000,Bonus=2002) → POST /salary/transaction {{year,month,payslips:[{{employee:{{id}},specifications:[{{salaryType:{{id}},rate,count:1}}]}}]}}
+  If "ikke registrert med arbeidsforhold": GET /company/>withLoginAccess → POST /employee/employment {{employee:{{id}},startDate:"YYYY-MM-01"}}
+  POST /employee/employment body: ONLY {{employee:{{id}},startDate}}. NO division, NO employmentType, NO employmentPercentage.
+PROJECT: POST /customer → POST/PUT employee → POST /project {{name,number:"PRJ-XXXX",projectManager:{{id}},startDate:"{today}"}}
+VOUCHER: POST /ledger/voucher body={{date,description,postings}} — row starts at 1, debit=positive, credit=negative, sum=0. Account 1500 needs customer:{{id}}.
+RECEIPT/KVITTERING: GET /ledger/account?number=7140 (transport) or 7150 (meals) or 6590 (other) → GET /ledger/account?number=1920 → GET /ledger/vatType → POST /ledger/voucher with department:{{id}} if required
+SUPPLIER INVOICE: POST /supplier → GET /ledger/vatType (Inngående 25%) → GET accounts 6590,2400 → POST /supplierInvoice with nested voucher
+MONTHLY CLOSE: All dates=last day of month. Vouchers for: depreciation(6010→1219), accruals(6xxx→1720), salary(5000→5400), tax(8300→2500)
+LEDGER CORRECTION: GET /ledger/voucher → GET individual vouchers → PUT with fixed postings. NEVER invent values!
+TRAVEL EXPENSE: POST /employee → POST /travelExpense → GET costCategory+paymentType → POST /travelExpense/cost
+DEPARTMENT: POST /department {{name,departmentNumber:"N"}} for each
 
-            # Skip steps with unresolved variables in critical positions
-            if "__" in endpoint and re.search(r'__\w+__/:', endpoint):
-                log.warning(f"Skipping step with unresolved var in endpoint: {endpoint}")
-                errors.append(f"Skipped {method} {endpoint}: unresolved variable")
-                continue
-
-            if method == "GET":
-                result = self.api.get(endpoint, params)
-            elif method == "POST":
-                result = self.api.post(endpoint, body)
-            elif method == "PUT":
-                result = self.api.put(endpoint, body, params)
-            elif method == "DELETE":
-                result = self.api.delete(endpoint)
-            else:
-                continue
-
-            if result.get("_status", 0) >= 400:
-                errors.append(f"{method} {endpoint}: {result.get('_error', '')}")
-
-            if save_as:
-                val = self._get_id(result)
-                if val:
-                    self.vars[save_as] = val
-            if save_field:
-                val = self._get_field(result, save_field)
-                if val is not None:
-                    self.vars[save_field] = val
-
-        return len(errors) == 0, errors
-
-
-SYSTEM_PROMPT = """You are a Tripletex v2 REST API expert. Today: {today}.
-
-## OUTPUT FORMAT — return ONLY valid JSON, no markdown:
-{{
-  "task_type": "descriptive_name",
-  "steps": [
-    {{
-      "id": "s1",
-      "method": "GET|POST|PUT|DELETE",
-      "endpoint": "/path?param=value",
-      "body": {{}},
-      "save_as": "var_name",
-      "save_field": "fieldname"
-    }}
-  ]
-}}
-
-Variables: save_as saves response.value.id (or values[0].id).
-Reference with __var_name__ in endpoints/body.
-save_field saves a specific field from response.value.
-
-## SCORING
-- GET = FREE. POST/PUT/DELETE = write calls (minimize!).
-- Zero 4xx = max efficiency bonus.
-- NEVER guess IDs — always GET first if you need an ID.
-- Employee role = 5/10 pts — NEVER skip grantEntitlementsByTemplate.
-
-## EMPLOYEES
-GET /department?fields=id,name&count=1 → save_as: dept_id
-POST /employee {{firstName, lastName, email, department:{{id:"__dept_id__"}}, userType:"STANDARD", dateOfBirth:"YYYY-MM-DD"}} → save_as: emp_id
-PUT /employee/entitlement/:grantEntitlementsByTemplate?employeeId=__emp_id__&template=ALL_PRIVILEGES body:{{}}
-Templates: ALL_PRIVILEGES=admin, ACCOUNTANT=regnskapsforer, INVOICING_MANAGER
-
-IF email already exists (422 "e-postadressen"):
-  GET /employee?fields=id,firstName,lastName,email&count=100 → find by email → save emp_id
-  Then PUT entitlement with found emp_id
-
-EMPLOYEE EMPLOYMENT (only if task asks for employment/start date/salary setup):
-POST /employee/employment {{
-  employee: {{id: "__emp_id__"}},
-  startDate: "YYYY-MM-DD",
-  positionPercentage: 100.0,
-  typeOfEmployment: 1
-}}
-positionPercentage MUST be float (100.0 not 100).
-Do NOT use: positionCode, workingHoursScheme, /employee/workingTime (doesn't exist).
-
-## CUSTOMERS
-POST /customer {{name, isCustomer:true, organizationNumber:"XXXXXXXXX", email, invoiceEmail:SAME, overdueNoticeEmail:SAME}}
-Do NOT include address fields — they cause 422 errors.
-If no email in task: omit email fields entirely.
-
-## SUPPLIERS
-POST /supplier {{name, isSupplier:true, organizationNumber, email, invoiceEmail:SAME, overdueNoticeEmail:SAME}}
-
-## PRODUCTS
-GET /ledger/vatType?fields=id,name,percentage → find outgoing VAT
-  25%: name contains "Utg" AND percentage=25
-  15%: percentage=15 AND name contains "Utg"
-  0%: name contains "fri" or percentage=0
-  NEVER use id 1 or 2 (incoming VAT)
-  NEVER use fields: pct or percent — use "percentage"
-POST /product {{name, number:"XXXX", priceExcludingVatCurrency:X, vatType:{{id:VAT_ID}}}}
-
-## INVOICE FLOW
-GET /ledger/vatType?fields=id,name,percentage
-POST /customer → save cust_id
-POST /order {{customer:{{id:"__cust_id__"}}, orderDate:"{today}", deliveryDate:"{today}"}} → save order_id
-POST /order/orderline {{order:{{id:"__order_id__"}}, count:1, unitPriceExcludingVatCurrency:X, vatType:{{id:VAT_ID}}, description:"X"}}
-POST /invoice {{invoiceDate:"{today}", invoiceDueDate:"{due}", customer:{{id:"__cust_id__"}}, orders:[{{id:"__order_id__"}}]}} → save_as: inv_id, save_field: amountCurrency
-PUT /invoice/__inv_id__/:send?sendType=EMAIL body:{{}}
-PUT /invoice/__inv_id__/:payment?paymentDate={today}&paymentTypeId=1&paidAmount=__amountCurrency__ body:{{}}
-PUT /invoice/__inv_id__/:createCreditNote?date={today} body:{{}}
-
-CRITICAL: save_as for invoice MUST be "inv_id" so __inv_id__ resolves correctly.
-
-Bank account fix: GET /ledger/account?isBankAccount=true → PUT /ledger/account/ID {{id,version,number:1920,name:"Bankinnskudd",bankAccountNumber:"15030100112"}}
-
-## GET INVOICE (find existing)
-GET /invoice?invoiceDateFrom=2000-01-01&invoiceDateTo=2030-12-31&fields=id,invoiceNumber,invoiceDate,invoiceDueDate,customer,amountCurrency
-Valid fields ONLY: id, invoiceNumber, invoiceDate, invoiceDueDate, customer, amountCurrency, orders
-NEVER: isPaid, status, remainingAmount, pct, percent
-
-## PROJECTS
-POST /project {{name, number:"PRJ-XXXX", projectManager:{{id:"__emp_id__"}}, startDate:"{today}", customer:{{id:"__cust_id__"}}, isInternal:false}} → save_as: proj_id
-Fixed price: "fixedprice":X (ALL LOWERCASE) + "isFixedPrice":true
-
-## TRAVEL EXPENSE
-POST /travelExpense {{employee:{{id:"__emp_id__"}}, title:"X", date:"{today}", travelDetails:{{departureDate:"X",returnDate:"X",destination:"X",purpose:"X",isDayTrip:false}}}} → save_as: te_id
-GET /travelExpense/paymentType?fields=id,description → save_as: pt_id
-GET /travelExpense/costCategory?fields=id,description → find Fly/Taxi/Hotell/Tog
-POST /travelExpense/cost {{travelExpense:{{id:"__te_id__"}},costCategory:{{id:"CAT_ID"}},paymentType:{{id:"__pt_id__"}},amountCurrencyIncVat:X,currency:{{code:"NOK",factor:1}}}}
-Per diem: GET /travelExpense/rateCategory?count=500 → POST /travelExpense/perDiemCompensation {{travelExpense:{{id:"__te_id__"}},rateCategory:{{id:"RC_ID"}},location:"X",overnightAccommodation:"NONE",count:N}}
-
-## SALARY
-GET /employee?fields=id,firstName,lastName,email → find by email → save_as: emp_id
-GET /salary/type?fields=id,name,number → Fastlonn=number 2000 → save_as: fl_id. Bonus=number 2002 → save_as: bonus_id
-POST /salary/transaction {{year:{year},month:{month},payslips:[{{employee:{{id:"__emp_id__"}},specifications:[{{salaryType:{{id:"__fl_id__"}},rate:X,count:1}}]}}]}}
-
-## TIMESHEET + INVOICE
-GET /employee?query=FIRSTNAME+LASTNAME&fields=id,firstName,lastName → save_as: emp_id
-POST /customer → save_as: cust_id
-POST /project {{name,number:"PRJ-XXXX",projectManager:{{id:"__emp_id__"}},startDate:"{today}",customer:{{id:"__cust_id__"}}}} → save_as: proj_id
-GET /activity?fields=id,name → find "Fakturerbart arbeid" → use id directly (don't save, hardcode)
-POST /timesheet/entry {{employee:{{id:"__emp_id__"}},project:{{id:"__proj_id__"}},activity:{{id:ACTIVITY_ID}},date:"{today}",hours:N}}
-GET /ledger/vatType?fields=id,name,percentage → get vat id
-POST /order {{customer:{{id:"__cust_id__"}},project:{{id:"__proj_id__"}},orderDate:"{today}",deliveryDate:"{today}"}} → save_as: order_id
-POST /order/orderline {{order:{{id:"__order_id__"}},count:HOURS,unitPriceExcludingVatCurrency:RATE,vatType:{{id:VAT_ID}}}}
-POST /invoice {{invoiceDate:"{today}",invoiceDueDate:"{due}",customer:{{id:"__cust_id__"}},orders:[{{id:"__order_id__"}}]}} → save_as: inv_id
-
-## LEDGER VOUCHER
-GET /ledger/account?number=XXXX&fields=id,number,name (one GET per account)
-POST /ledger/voucher {{date:"{today}",description:"X",postings:[
-  {{row:1,date:"{today}",amountCurrency:X,currency:{{code:"NOK",factor:1}},account:{{id:ID,name:"NAME"}}}},
-  {{row:2,date:"{today}",amountCurrency:-X,currency:{{code:"NOK",factor:1}},account:{{id:ID,name:"NAME"}}}}
-]}}
-row starts at 1! factor=1! account needs BOTH id AND name! Debit=positive, Credit=negative.
-Do NOT add customer/supplier to voucher unless it's a supplier invoice.
-
-## SUPPLIER INVOICE
-POST /supplier → save_as: supp_id
-GET /ledger/vatType?fields=id,name,percentage → INCOMING 25%: name contains "Inng" AND percentage=25
-GET /ledger/account?number=6500&fields=id,number,name → save_as: exp_id
-GET /ledger/account?number=2400&fields=id,number,name → save_as: ap_id
-POST /supplierInvoice {{invoiceNumber:"X",invoiceDate:"{today}",invoiceDueDate:"{due}",supplier:{{id:"__supp_id__"}},
-  voucher:{{date:"{today}",description:"X",postings:[
-    {{row:1,date:"{today}",amountGross:T,amountGrossCurrency:T,account:{{id:"__exp_id__"}},vatType:{{id:VAT_ID}}}},
-    {{row:2,date:"{today}",amountGross:-T,amountGrossCurrency:-T,account:{{id:"__ap_id__"}},supplier:{{id:"__supp_id__"}}}}
-  ]}}
-}}
-
-## KNOWN FAILURES — NEVER DO:
-- sendType=MANUAL → 500. Use EMAIL
-- /:paymentWithResultFields → 404. Use /:payment
-- vatType id 1 or 2 on products → incoming VAT
-- /:payment before /:send → 404
-- unit field on product → doesn't exist
-- row:0 in postings → start at 1
-- fixedPrice camelCase → use fixedprice lowercase
-- fields=pct or fields=percent on vatType → use fields=id,name,percentage
-- address fields on customer → causes 422
-- positionCode on employment → doesn't exist
-- /employee/workingTime → doesn't exist (405)
-- POST /activity with project field → not allowed
-- customer/supplier field on ledger/voucher postings → causes 422 unless supplier invoice
+NEVER DO:
+- sendType=MANUAL (use EMAIL)
+- vatType id=1/2 on products (incoming VAT)
+- row:0 in postings (start at 1)
+- fixedPrice camelCase (use fixedprice lowercase)
+- email in PUT /employee
+- missing dateOfBirth in PUT /employee
+- GET /company/withLoginAccess (use /company/>withLoginAccess)
+- GET /company (405 error)
+- :createCreditNote for payment reversal (use negative /:payment)
+- POST /employee/employment with division/employmentType/employmentPercentage in body (only employee.id + startDate)
 """
 
 
-def build_system_prompt() -> str:
-    return SYSTEM_PROMPT.format(
-        today=TODAY,
-        due=DUE_DATE,
-        year=TODAY_YEAR,
-        month=TODAY_MONTH,
-        ym=TODAY_YM,
-    )
+def detect_task_type(prompt: str) -> str | None:
+    p = prompt.lower()
+    if any(w in p for w in ['kreditnota', 'credit note', 'nota de crédito', 'gutschrift', 'note de crédit']):
+        return 'create_credit_note'
+    if any(w in p for w in ['leverandørfaktura', 'supplier invoice', 'lieferantenrechnung', 'factura de proveedor']):
+        return 'create_supplier_invoice'
+    if any(w in p for w in ['reiseregning', 'travel expense', 'frais de voyage', 'gastos de viaje', 'despesas de viagem']):
+        return 'create_travel_expense'
+    if any(w in p for w in ['clôture', 'cloture', 'månedsslutt', 'monthly close', 'monthly closing',
+                              'monatlicher abschluss', 'cierre mensual', 'amortissement', 'depreciation',
+                              'régularisation', 'periodisering']):
+        return 'monthly_close'
+    if any(w in p for w in ['kvittering', 'receipt', 'reçu', 'recibo', 'quittung', 'bokfort', 'bokføring',
+                             'bilag', 'voucher', 'posteringsbilag', 'ledger voucher', 'kontopost']):
+        if any(w in p for w in ['feil', 'error', 'retting', 'korrig', 'fix', 'wrong', 'erreur', 'corriger', 'fehler']):
+            return 'correct_ledger'
+        return 'create_voucher'
+    if any(w in p for w in ['faktura', 'invoice', 'rechnung', 'facture', 'factura', 'fatura']):
+        if any(w in p for w in ['reverser', 'reverse', 'annuller', 'returnert', 'returned', 'retourné', 'devuelto']):
+            return 'reverse_payment'
+        if any(w in p for w in ['betaling', 'payment', 'betal', 'pago', 'pagamento', 'zahlung', 'pay']):
+            return 'create_invoice_payment'
+        return 'create_invoice'
+    if any(w in p for w in ['prosjekt', 'project', 'projekt', 'projet', 'proyecto', 'projeto']):
+        return 'create_project'
+    if any(w in p for w in ['ansatt', 'employee', 'mitarbeiter', 'empleado', 'employé', 'employe',
+                             'funcionário', 'arbeidskontrakt', 'employment contract', 'contrat de travail']):
+        return 'create_employee'
+    if any(w in p for w in ['lønn', 'lønnskjøring', 'salaire', 'salary', 'salario', 'salário', 'gehalt', 'payroll']):
+        return 'register_salary'
+    if any(w in p for w in ['registrer timer', 'register hours', 'enregistrez les heures', 'registra horas', 'timesheet']):
+        return 'register_hours'
+    if any(w in p for w in ['avdeling', 'department', 'abteilung', 'département', 'departamento']):
+        return 'create_department'
+    if any(w in p for w in ['kunde', 'customer', 'client', 'cliente', 'auftraggeber']):
+        return 'create_customer'
+    if any(w in p for w in ['leverandør', 'supplier', 'lieferant', 'fournisseur', 'proveedor', 'fornecedor']):
+        return 'create_supplier'
+    return None
 
 
 async def run_agent(prompt: str, saved_files: list,
@@ -330,9 +249,9 @@ async def run_agent(prompt: str, saved_files: list,
     ensure_bank_account(base_url, session_token)
 
     api = TripletexClient(base_url, session_token)
-    client = OpenAI()
+    client = AsyncAnthropic()
 
-    # Recognize task
+    # Task recognition
     task_id, known_task = find_similar_task(prompt)
     if task_id:
         log.info(f"Known task: {task_id} ({len(known_task.get('runs', []))} previous runs)")
@@ -341,10 +260,19 @@ async def run_agent(prompt: str, saved_files: list,
         log.info(f"New task: {task_id}")
 
     task_context = get_task_context(task_id)
-    system = build_system_prompt() + task_context
+    task_type = detect_task_type(prompt)
+    memory_hint = get_sequence_hint(task_type) if task_type else ""
+    if task_type:
+        log.info(f"Detected task type: {task_type}")
 
-    # Build user message
-    user_msg = f"TASK (today={TODAY}): {prompt}"
+    system = SYSTEM_PROMPT_TEMPLATE.format(
+        today=TODAY,
+        today_year=TODAY_YEAR,
+        today_month=TODAY_MONTH,
+    ) + get_failure_context() + task_context + memory_hint
+
+    # Build initial user message
+    user_msg = f"TASK: {prompt}"
     for f in saved_files:
         try:
             text = extract_text_from_file(f["path"], f["mime_type"])
@@ -354,80 +282,89 @@ async def run_agent(prompt: str, saved_files: list,
         except Exception as e:
             log.warning(f"File extract error: {e}")
 
-    # Plan
-    log.info(f"Planning ({time.time()-t0:.1f}s)")
-    steps = []
-    raw = ""
-    plan = None
+    messages = [{"role": "user", "content": user_msg}]
+    task_done = False
+    max_turns = 40
+    nudge_count = 0
 
-    for attempt in range(2):
-        try:
-            extra = "\n\nCRITICAL: Return ONLY a JSON object starting with { and ending with }." if attempt > 0 else ""
-            resp = client.chat.completions.create(
-                model="gpt-5-mini",
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user_msg + extra},
-                ],
-                max_completion_tokens=4096,
-            )
-            raw = resp.choices[0].message.content or ""
-            log.info(f"LLM ({attempt+1}): {raw[:200]}")
-            raw = re.sub(r'^```(?:json)?\s*', '', raw.strip())
-            raw = re.sub(r'\s*```$', '', raw)
-            plan = json.loads(raw)
-            steps = plan.get("steps", [])
-            log.info(f"Plan: {plan.get('task_type')} | {len(steps)} steps | {time.time()-t0:.1f}s")
+    log.info(f"Starting agentic loop ({time.time()-t0:.1f}s)")
+
+    for turn in range(max_turns):
+        if time.time() - t0 > 240:
+            log.warning(f"Approaching timeout at turn {turn}, stopping")
             break
-        except Exception as e:
-            log.error(f"Plan attempt {attempt+1} failed: {e}")
-            if attempt == 1:
-                record_run(task_id, prompt, [], 0, 0, [str(e)], False)
-                return
 
-    # Execute
-    log.info(f"Executing ({time.time()-t0:.1f}s)")
-    executor = PlanExecutor(api)
-    success, errors = executor.execute(steps)
+        # Delay to avoid 429 rate limiting (longer on later turns)
+        if turn > 0:
+            await asyncio.sleep(2 if turn < 5 else 3)
 
-    # Retry
-    if not success and time.time() - t0 < 220:
-        log.info(f"Retrying {len(errors)} errors ({time.time()-t0:.1f}s)")
-        retry_msg = (
-            f"ORIGINAL TASK: {prompt}\n\n"
-            f"ERRORS:\n" + "\n".join(errors[:5]) + "\n\n"
-            f"SAVED VARS: {json.dumps(executor.vars)}\n\n"
-            f"Output ONLY a JSON plan fixing the failed steps. "
-            f"Use saved variable values directly (no __placeholders__ for already-known IDs)."
-        )
-        try:
-            r2 = client.chat.completions.create(
-                model="gpt-5-mini",
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": retry_msg},
-                ],
-                max_completion_tokens=4096,
-            )
-            raw2 = r2.choices[0].message.content or ""
-            log.info(f"Retry LLM: {raw2[:200]}")
-            raw2 = re.sub(r'^```(?:json)?\s*', '', raw2.strip())
-            raw2 = re.sub(r'\s*```$', '', raw2)
-            retry_plan = json.loads(raw2)
-            retry_steps = retry_plan.get("steps", [])
-            if retry_steps:
-                retry_exec = PlanExecutor(api)
-                retry_exec.vars = executor.vars.copy()
-                s2, e2 = retry_exec.execute(retry_steps)
-                if s2:
-                    success = True
-                    steps.extend(retry_steps)
-                    log.info("Retry succeeded!")
+        resp = None
+        for attempt in range(4):
+            try:
+                resp = await client.messages.create(
+                    model=os.environ.get("LLM_MODEL", "claude-sonnet-4-6"),
+                    max_tokens=4096,
+                    system=system,
+                    tools=TOOLS,
+                    messages=messages,
+                )
+                break
+            except Exception as e:
+                err_str = str(e).lower()
+                if "429" in str(e) or "rate_limit" in err_str or "overloaded" in err_str:
+                    wait = 20 * (attempt + 1)
+                    log.warning(f"Rate limit at turn {turn} attempt {attempt+1}, waiting {wait}s: {e}")
+                    await asyncio.sleep(wait)
                 else:
-                    errors.extend(e2)
-        except Exception as e:
-            log.error(f"Retry error: {e}")
+                    log.error(f"LLM error at turn {turn}: {e}")
+                    break
+        if resp is None:
+            log.error(f"Failed to get LLM response after retries at turn {turn}")
+            break
+
+        # Add assistant response to conversation
+        messages.append({"role": "assistant", "content": resp.content})
+
+        tool_results = []
+        for block in resp.content:
+            if block.type == "text" and block.text.strip():
+                log.info(f"Claude: {block.text[:200]}")
+            elif block.type == "tool_use":
+                if block.name == "done":
+                    log.info("Claude called done()")
+                    task_done = True
+                    break
+                elif block.name == "tripletex_api":
+                    inp = block.input
+                    result = api.call(
+                        method=inp.get("method", "GET"),
+                        path=inp.get("path", ""),
+                        params=inp.get("params"),
+                        body=inp.get("body"),
+                    )
+                    tool_results.append({
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": json.dumps(result),
+                    })
+
+        if task_done:
+            break
+
+        if tool_results:
+            messages.append({"role": "user", "content": tool_results})
+        elif resp.stop_reason == "end_turn":
+            nudge_count += 1
+            if nudge_count > 1:
+                log.info("Claude stopped again without done() — giving up")
+                break
+            log.info("Claude stopped without calling done() — nudging")
+            messages.append({
+                "role": "user",
+                "content": "You stopped without calling done(). If the task is fully complete with no errors, call done() now. If there are remaining steps, continue with the next API call."
+            })
 
     elapsed = time.time() - t0
-    log.info(f"Done | write={api.write_calls} errors={api.error_calls} success={success} | {elapsed:.1f}s")
+    success = task_done and api.error_calls == 0
+    log.info(f"Done | write={api.write_calls} errors={api.error_calls} success={success} turns={turn+1} | {elapsed:.1f}s")
     record_run(task_id, prompt, api.steps_executed, api.write_calls, api.error_calls, api.errors, success)

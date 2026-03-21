@@ -39,7 +39,8 @@ def _extract_json(text: str) -> dict:
         except Exception:
             pass
 
-    raise ValueError(f"Could not extract JSON from LLM response: {text[:200]}")
+    logger.warning(f"Could not extract JSON from LLM response: {text[:200]}")
+    return {"steps": []}
 
 
 def _client() -> anthropic.Anthropic:
@@ -82,7 +83,12 @@ async def correct_step(step: dict, payload: dict, error_response: dict) -> dict 
         f"Failed step:\n{json.dumps(step, indent=2)}\n\n"
         f"Payload sent:\n{json.dumps(payload, indent=2)}\n\n"
         f"Error response:\n{json.dumps(error_response, indent=2)}\n\n"
-        "Return a single corrected step object with: id, method, path, body, depends_on."
+        "CRITICAL RULES for correction:\n"
+        "- Use ONLY literal IDs already resolved in the path/body — NEVER use {{placeholders}} in corrected steps\n"
+        "- If the path already contains a numeric ID, keep it\n"
+        "- Fix only what the error message indicates\n"
+        "- Return a single corrected step object with: id, method, path, body, depends_on\n"
+        "- Respond with ONLY raw JSON, no text outside the JSON"
     )
 
     client = _client()

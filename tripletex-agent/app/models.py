@@ -3,8 +3,12 @@ from pydantic import BaseModel
 
 class FileAttachment(BaseModel):
     filename: str
-    content: str  # base64 encoded
+    content_base64: str | None = None  # competition sends this field name
+    content: str | None = None          # fallback alias
     mime_type: str | None = None
+
+    def get_content(self) -> str | None:
+        return self.content_base64 or self.content
 
 
 class TripletexCredentials(BaseModel):
