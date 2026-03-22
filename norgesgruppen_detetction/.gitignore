@@ -1,0 +1,10 @@
+*.onnx
+*.pt
+data/
+runs/
+venv/
+logs/
+predictions/
+yolo_dataset/
+__pycache__/
+predictions.json
